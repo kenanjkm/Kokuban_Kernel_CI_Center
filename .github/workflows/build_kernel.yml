@@ -300,28 +300,6 @@ jobs:
             free -h
           fi
 
-      - name: Nabiz toolchain (Google rust 1.82.0.p2 for rust_binder ABI)
-        if: env.PROJECT == 'mi17_sm8850'
-        run: |
-          # Stock popsicle kernel = Google android16-6.12 build; its rust_binder.ko needs
-          # Rust symbol names (crate hashes) from Google's exact rustc. Pre-stage the
-          # project toolchain, then overlay prebuilts/rust from Google's build manifest
-          # (manifest_16966461.xml) so the core crate hashes match.
-          set -euo pipefail
-          mkdir -p tc_dl
-          for url in $(jq -r '.mi17_sm8850.toolchain_urls[]' configs/projects.json); do
-            wget -q -O "tc_dl/$(basename "$url")" "$url"
-          done
-          for z in tc_dl/*.zip; do unzip -o -q "$z" -d .; done
-          for t in tc_dl/*.tar.xz; do tar -xf "$t" -C .; done
-          rm -rf tc_dl
-          curl -fsSL "https://android.googlesource.com/platform/prebuilts/rust/+archive/5c78b1e636b2bf68d46a6980437590fddca64147/linux-x86/1.82.0.p2.tar.gz" \
-            | tar -xzf - -C .
-          chmod -R +x bin build-tools/bin bindgen-cli-*/ 2>/dev/null || true
-          ./bin/rustc --version --verbose
-          ./bin/clang --version | head -1
-          echo "KOKUBAN_REUSE_TOOLCHAINS=1" >> "$GITHUB_ENV"
-
       - name: Build and Release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
@@ -356,7 +334,7 @@ jobs:
           for f in kernel_source/out/vmlinux.symvers kernel_source/out/Module.symvers; do
             if [ -s "$f" ]; then symvers="$f"; break; fi
           done
-          if ! scripts/nabiz-abi-check.sh configs/abi/popsicle_need.txt "$symvers"; then
+          if ! scripts/nabiz-abi-check.sh configs/abi/popsicle_need.txt "$symvers" configs/abi/popsicle_allow.txt; then
             echo "Uyumsuz kernel: zip siliniyor, flash edilmesin." >&2
             rm -f ./*.zip
             exit 1
